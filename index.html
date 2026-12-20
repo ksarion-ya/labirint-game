@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лабиринт — ежедневные головоломки</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#11151f;color:#eef3ff;font:16px 'Segoe UI',sans-serif;user-select:none;touch-action:none}
+main{width:min(94vw,520px);text-align:center;padding:14px 0}
+h1{font-size:22px;letter-spacing:2px;margin:6px 0}
+#stats{display:flex;justify-content:space-between;color:#a6b3cc;font-size:14px;margin-bottom:8px}
+canvas{width:100%;aspect-ratio:1;background:#1b2233;border-radius:14px;display:block}
+.controls{display:grid;grid-template-columns:repeat(3,70px);gap:8px;justify-content:center;margin-top:12px}
+.controls button{height:56px;font-size:22px;border:0;border-radius:12px;background:#2a3550;color:#fff;cursor:pointer}
+.controls button:active{background:#3d4d75}
+.row{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.row button{padding:10px 16px;border:0;border-radius:10px;background:#244fdf;color:#fff;font-weight:600;cursor:pointer}
+.row button.alt{background:#2a3550}
+#msg{min-height:24px;color:#7fffd4;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>ЛАБИРИНТ</h1>
+<div id="stats"><span id="level">Уровень 1</span><span id="moves">Ходов: 0</span><span id="best">Рекорд: —</span></div>
+<canvas id="board" width="600" height="600" aria-label="Лабиринт"></canvas>
+<div class="controls">
+<span></span><button id="up" aria-label="Вверх">▲</button><span></span>
+<button id="left" aria-label="Влево">◀</button><button id="down" aria-label="Вниз">▼</button><button id="right" aria-label="Вправо">▶</button>
+</div>
+<div class="row">
+<button id="daily" class="alt">Задача дня</button>
+<button id="next">Следующий уровень</button>
+</div>
+<p id="msg"></p>
+</main>
+<script>
+const cvs=document.getElementById('board'),ctx=cvs.getContext('2d');
+let level=+(localStorage.labLevel||1),seed,cells,n,pos,goal,moves,daily=false;
+function rng(s){return()=>((s=(s*1664525+1013904223)>>>0)/4294967296)}
+function size(l){return Math.min(21,5+2*Math.floor((l-1)/2))}
+function build(s,sz){
+  const r=rng(s);n=sz;cells=Array.from({length:n*n},()=>({w:[1,1,1,1]}));
+  const stack=[0],seen=new Uint8Array(n*n);seen[0]=1;
+  while(stack.length){
+    const c=stack[stack.length-1],x=c%n,y=(c/n)|0,opts=[];
+    if(y>0&&!seen[c-n])opts.push([0,c-n]);if(x<n-1&&!seen[c+1])opts.push([1,c+1]);
+    if(y<n-1&&!seen[c+n])opts.push([2,c+n]);if(x>0&&!seen[c-1])opts.push([3,c-1]);
+    if(!opts.length){stack.pop();continue}
+    const [d,nb]=opts[Math.floor(r()*opts.length)];
+    cells[c].w[d]=0;cells[nb].w[(d+2)%4]=0;seen[nb]=1;stack.push(nb);
+  }
+  pos=0;goal=n*n-1;moves=0;
+}
+function draw(){
+  const s=cvs.width/n,pad=s*.18;
+  ctx.clearRect(0,0,cvs.width,cvs.height);
+  ctx.strokeStyle='#7fa6ff';ctx.lineWidth=Math.max(3,s*.09);ctx.lineCap='round';
+  cells.forEach((c,i)=>{const x=i%n*s,y=(i/n|0)*s;ctx.beginPath();
+    if(c.w[0]){ctx.moveTo(x,y);ctx.lineTo(x+s,y)}if(c.w[1]){ctx.moveTo(x+s,y);ctx.lineTo(x+s,y+s)}
+    if(c.w[2]){ctx.moveTo(x,y+s);ctx.lineTo(x+s,y+s)}if(c.w[3]){ctx.moveTo(x,y);ctx.lineTo(x,y+s)}ctx.stroke()});
+  ctx.fillStyle='#ffd46d';ctx.beginPath();ctx.arc((goal%n+.5)*s,(goal/n|0)*s+s/2,s*.28,0,7);ctx.fill();
+  ctx.fillStyle='#65ffdb';ctx.beginPath();ctx.arc((pos%n+.5)*s,(pos/n|0)*s+s/2,s*.3,0,7);ctx.fill();
+  document.getElementById('moves').textContent='Ходов: '+moves;
+  document.getElementById('level').textContent=daily?'Задача дня':'Уровень '+level;
+}
+function step(d){
+  if(pos===goal)return;
+  const x=pos%n,y=(pos/n)|0,ok=!cells[pos].w[d];
+  if(!ok)return;
+  pos=[pos-n,pos+1,pos+n,pos-1][d];moves++;
+  if(pos===goal){
+    const key=daily?'labDaily'+dayKey():'labLevelBest'+level;
+    const best=+localStorage[key]||Infinity;if(moves<best)localStorage[key]=moves;
+    document.getElementById('msg').textContent=moves<=best?'Новый рекорд: '+moves+' ходов!':'Выход найден за '+moves+' ходов';
+    if(!daily){level++;localStorage.labLevel=level}
+  }
+  draw();
+}
+function dayKey(){const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+function start(){
+  daily=false;document.getElementById('msg').textContent='';
+  seed=level*7919+13;build(seed,size(level));
+  const key='labLevelBest'+level;document.getElementById('best').textContent=localStorage[key]?'Рекорд: '+localStorage[key]:'Рекорд: —';
+  draw();
+}
+function startDaily(){
+  daily=true;document.getElementById('msg').textContent='';
+  build(dayKey(),11);
+  const key='labDaily'+dayKey();document.getElementById('best').textContent=localStorage[key]?'Рекорд: '+localStorage[key]:'Рекорд: —';
+  draw();
+}
+const dirs={up:0,right:1,down:2,left:3};
+for(const [id,d] of Object.entries(dirs))document.getElementById(id).onclick=()=>step(d);
+document.addEventListener('keydown',e=>{const map={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3,w:0,d:1,s:2,a:3};if(map[e.key]!==undefined){e.preventDefault();step(map[e.key])}});
+let sx,sy;cvs.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY});
+cvs.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>Math.abs(dy)){step(dx>0?1:3)}else{step(dy>0?2:0)}});
+document.getElementById('next').onclick=start;
+document.getElementById('daily').onclick=()=>daily?start():startDaily();
+start();
+</script>
+</body>
+</html>
